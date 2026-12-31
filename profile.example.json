@@ -1,0 +1,66 @@
+{
+  "enterprise": "example-enterprise",
+  "organization": "example-org",
+  "service": "org.example.ci.metal",
+  "diagnostics": "/opt/native-runner/_diag",
+  "runners": [
+    {
+      "id": "linux-01",
+      "title": "Linux 01",
+      "role": "linux",
+      "vm": "vm-linux-01",
+      "group": "linux-pool"
+    },
+    {
+      "id": "linux-02",
+      "title": "Linux 02",
+      "role": "linux",
+      "vm": "vm-linux-02",
+      "group": "linux-pool"
+    },
+    {
+      "id": "linux-03",
+      "title": "Linux 03",
+      "role": "linux",
+      "vm": "vm-linux-03",
+      "group": "linux-pool"
+    },
+    {
+      "id": "linux-04",
+      "title": "Linux 04",
+      "role": "linux",
+      "vm": "vm-linux-04",
+      "group": "linux-pool"
+    },
+    {
+      "id": "linux-05",
+      "title": "Linux 05",
+      "role": "linux",
+      "vm": "vm-linux-05",
+      "group": "linux-pool"
+    },
+    {
+      "id": "linux-06",
+      "title": "Linux 06",
+      "role": "linux",
+      "vm": "vm-linux-06",
+      "group": "linux-pool"
+    },
+    {
+      "id": "image-builder",
+      "title": "Image Builder",
+      "role": "builder",
+      "vm": "vm-builder",
+      "group": "images",
+      "repositories": [
+        "example-app"
+      ]
+    },
+    {
+      "id": "mac-native",
+      "title": "macOS Metal",
+      "role": "native",
+      "group": "mac-pool"
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+import SwiftUI
+
+struct Panel: View {
+  let store: Store
+  @State private var settings = false
+  @State private var selected: Runner?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var root: Bool { selected == nil && !settings }
+  func navigate(_ next: Runner? = nil, automation: Bool = false) {
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.23)) {
+      selected = next
+      settings = automation
+    }
+  }
+
+  var body: some View {
+    VStack(spacing: 14) {
+      HStack(spacing: 10) {
+        if !root {
+          Button {
+            navigate()
+          } label: {
+            Image(systemName: "chevron.left").frame(width: 20, height: 23)
+          }
+          .buttonStyle(.glass).help("Back to runners").keyboardShortcut(.cancelAction)
+        }
+        VStack(alignment: .leading, spacing: 2) {
+          Text(selected?.title ?? (settings ? "Automation" : "Town Runners"))
+            .font(.system(size: 19, weight: .semibold, design: .rounded))
+          Text(selected?.id ?? Profile.current.organization).font(.callout).foregroundStyle(
+            .secondary
+          )
+          .lineLimit(1).textSelection(.enabled)
+        }
+        Spacer()
+        GlassEffectContainer(spacing: 8) {
+          HStack(spacing: 8) {
+            Button {
+              store.message = ""
+              Task { await store.refresh() }
+            } label: {
+              Image(systemName: "arrow.clockwise").frame(width: 20, height: 23)
+                .symbolEffect(.rotate, isActive: store.refreshing && !reduceMotion)
+            }.help("Refresh").disabled(store.pending != nil || store.refreshing)
+            if !settings {
+              Button {
+                navigate(automation: true)
+              } label: {
+                Image(systemName: "gearshape").frame(width: 20, height: 23)
+              }.help("Automation settings")
+            }
+          }.buttonStyle(.glass)
+        }
+      }
+      if Runner.fleet.isEmpty {
+        ContentUnavailableView {
+          Label("Set up your runners", systemImage: "server.rack")
+        } description: {
+          Text("Add a valid profile.json to the configuration folder, then reopen Town Runners.")
+        } actions: {
+          Button("Open configuration folder") {
+            try? FileManager.default.createDirectory(
+              at: Profile.directory, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(Profile.directory)
+          }
+        }.frame(height: 190)
+      } else if settings {
+        AutomationView(store: store)
+      } else if let selected {
+        RunnerDetail(store: store, runner: selected)
+      } else {
+        Overview(store: store)
+        let height = min(
+          CGFloat(Runner.fleet.count * 41 + Set(Runner.fleet.map(\.role)).count * 35),
+          max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 278))
+        ScrollView {
+          VStack(spacing: 0) {
+            ForEach(Role.allCases, id: \.self) { role in
+              let members = Runner.fleet.filter { $0.role == role }
+              if !members.isEmpty {
+                RunnerSection(store: store, role: role, members: members) { navigate($0) }
+              }
+            }
+          }
+        }.scrollBounceBehavior(.basedOnSize).frame(height: height)
+      }
+      if !store.message.isEmpty {
+        Text(store.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(store.message)
+      } else if store.states.values.contains(where: { $0.running == true && $0.remote == nil }) {
+        Text("GitHub unavailable. Unverified runners stay on.").font(.caption).foregroundStyle(
+          .orange)
+      }
+      Divider()
+      HStack(spacing: 12) {
+        Button {
+          navigate(automation: !settings)
+        } label: {
+          HStack(spacing: 12) {
+            Label(store.minutes == 0 ? "Sleep off" : "\(store.minutes) min", systemImage: "moon")
+            Label(store.wake ? "Smart wake" : "Wake off", systemImage: "bolt.horizontal")
+          }
+        }.buttonStyle(.plain).help(store.queueStatus)
+        Spacer()
+        if store.lastRefresh != .distantPast {
+          Text(store.lastRefresh, format: .dateTime.hour().minute().second()).monospacedDigit()
+            .help("Last refresh")
+        }
+        Button {
+          NSApp.terminate(nil)
+        } label: {
+          Image(systemName: "power").frame(width: 22, height: 18)
+        }
+        .buttonStyle(.plain).keyboardShortcut("q").disabled(store.pending != nil)
+        .help("Quit Town Runners and pause automation")
+      }.font(.callout).foregroundStyle(.secondary)
+    }
+    .padding(18).frame(width: 448)
+    .task {
+      let watcher = LimaDirWatcher {
+        Task { @MainActor in if store.pending == nil { await store.refresh() } }
+      }
+      watcher.sync()
+      defer { watcher.stop() }
+      while !Task.isCancelled {
+        if store.pending == nil { await store.refresh() }
+        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+      }
+    }
+  }
+}
