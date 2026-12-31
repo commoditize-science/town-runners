@@ -31,6 +31,8 @@ Auto-sleep defaults to 30 minutes and checks recent worker logs. Smart wake defa
 
 The monitor reads the latest 50 runs per repository, checks queued jobs in active runs and matches their labels and available group information. It rotates through six repositories plus a recently pushed repository per pass. Detection can take several minutes. Older runs and jobs outside the configured organization may be missed. Polling consumes GitHub API quota and pauses when quota is low. With smart wake on, automatic shutdown waits for coverage of all discovered repositories within the last 15 minutes.
 
+Select a runner to see its last confirmed Smart Wake, including the triggering repository, workflow, job, local start time and a link to the GitHub run. The trigger records why the app started the runner. GitHub can assign the job to another worker. Only the newest automatic wake per runner is stored in local app preferences. Manual starts leave that record unchanged.
+
 ## Development
 
 Run `swift test -c release` for simulated operations. Set `TOWN_RUNNERS_LOCAL=1` to include live read-only checks. The build script uses an available Apple Development identity or ad hoc signing. Set `CODE_SIGN_IDENTITY` to choose an identity. The installed bundle and signing material stay outside Git.

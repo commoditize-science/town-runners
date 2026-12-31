@@ -11,6 +11,7 @@ struct RunnerDetail: View {
       Status(state: state, pending: store.pending == runner.id)
       PowerSwitch(store: store, runner: runner, state: state)
     }
+    LastWake(record: store.wakeHistory[runner.id])
     VStack(alignment: .leading, spacing: 12) {
       DetailField("GitHub", value: state.remote?.status.capitalized ?? "Unverified")
       DetailField("Runner group", value: runner.group)
@@ -60,5 +61,31 @@ private struct DetailField: View {
       Text(value).fontWeight(.medium).multilineTextAlignment(.trailing)
         .fixedSize(horizontal: false, vertical: true)
     }
+  }
+}
+
+struct LastWake: View {
+  let record: WakeRecord?
+  var body: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      HStack {
+        Label("Last Smart Wake", systemImage: "bolt.horizontal.fill").font(.headline)
+        Spacer()
+        if let url = record?.source.runURL {
+          Link(destination: url) {
+            Label("View run", systemImage: "arrow.up.right.square")
+          }.font(.callout)
+        }
+      }
+      if let record {
+        DetailField("Repository", value: record.source.repository)
+        DetailField("Workflow", value: record.source.workflow)
+        if let job = record.source.job { DetailField("Job", value: job) }
+        DetailField("Started", value: record.date.formatted(date: .abbreviated, time: .standard))
+      } else {
+        Text("No automatic wake recorded yet.").font(.callout).foregroundStyle(.secondary)
+      }
+    }.textSelection(.enabled).padding(14)
+      .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
   }
 }

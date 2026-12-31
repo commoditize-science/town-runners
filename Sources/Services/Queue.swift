@@ -82,7 +82,8 @@ actor QueueMonitor {
       guard Int64(id) != nil else { throw Failure("Invalid run") }
       let raw = try api(
         base + "/\(id)/jobs?per_page=100",
-        ".jobs[] | select(.status == \"queued\") | {labels,runner_group_name}", pages: true)
+        ".jobs[] | select(.status == \"queued\") | {labels,runner_group_name,workflow_name,name,run_id}",
+        pages: true)
       for line in raw.split(separator: "\n") {
         jobs.append(try JSONDecoder().decode(Job.self, from: Data(line.utf8)))
       }

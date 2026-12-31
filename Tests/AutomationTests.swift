@@ -65,13 +65,16 @@ private func sample(_ r: Runner, on: Bool = true, busy: Bool = false) -> State {
       switch args[1] {
       case "rate_limit": return "3000"
       case let p where p.hasPrefix("orgs/"): return "example-app\nsample-lib"
-      case let p where p.contains("/jobs?"): return #"{"labels":["metal"],"runner_group_name":""}"#
+      case let p where p.contains("/jobs?"):
+        return
+          #"{"labels":["metal"],"runner_group_name":"","workflow_name":"Release","name":"package","run_id":123}"#
       case let p where p.contains("/example-app/"): return "123"
       default: return ""
       }
     }
     let report = await monitor.scan()
     #expect(report.healthy && report.jobs.count == 1 && report.jobs.first?.1.labels == ["metal"])
+    #expect(report.jobs.first?.1.workflow_name == "Release" && report.jobs.first?.1.run_id == 123)
     let unavailable = QueueMonitor { _, _ in throw Failure("offline") }
     #expect(await unavailable.scan().healthy == false)
   }
@@ -92,5 +95,45 @@ private func sample(_ r: Runner, on: Bool = true, busy: Bool = false) -> State {
       try await fleet.change(Runner.fleet[0], on: false, idleMinutes: 30)
       Issue.record("A recent job must defer sleep")
     } catch { #expect(error.localizedDescription.contains("postponed")) }
+  }
+}
+
+@Test func wakeAttribution() async throws {
+  try await withExample {
+    let runners = Array(Runner.fleet.prefix(2))
+    let states = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, sample($0, on: false)) })
+    let general = Job(
+      labels: ["linux"], runner_group_name: nil, workflow_name: "Build", name: "compile", run_id: 42
+    )
+    let pinned = Job(
+      labels: ["worker-01"], runner_group_name: nil, workflow_name: "Checks", name: "lint",
+      run_id: 43)
+    let demand = Demand([("client", general), ("server", pinned)], states: states)
+    let first = try #require(demand.sources[runners[0].id])
+    #expect(first.repository == "example-org/server")
+    #expect(first.workflow == "Checks")
+    #expect(first.job == "lint")
+    #expect(first.runURL?.absoluteString == "https://github.com/example-org/server/actions/runs/43")
+    #expect(demand.sources[runners[1].id]?.workflow == "Build")
+    let ready = Demand([("client", general)], states: [runners[0].id: sample(runners[0])])
+    #expect(ready.sources.isEmpty)
+  }
+}
+
+@Test func localWakeHistory() async throws {
+  try await withExample {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var history = WakeHistory(defaults: defaults)
+    let trigger = WakeSource(
+      repo: "sample", job: Job(labels: ["linux"], runner_group_name: nil, workflow_name: "Build"))
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    history.confirmedStart("one", source: trigger, started: date)
+    history.confirmedStart("one", source: nil, started: Date())
+    history.confirmedStart("two", source: trigger, started: nil)
+    let saved = WakeHistory(defaults: defaults)
+    #expect(saved["one"] == WakeRecord(source: trigger, date: date))
+    #expect(saved["two"] == nil)
   }
 }

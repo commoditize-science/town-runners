@@ -36,6 +36,10 @@ enum Preset: String, CaseIterable {
 struct Job: Decodable, Sendable {
   let labels: [String]
   let runner_group_name: String?
+  var workflow_name: String? = nil
+  var name: String? = nil
+  var run_id: Int64? = nil
+
   func matches(_ runner: Runner, _ remote: Remote, repo: String) -> Bool {
     let group = runner_group_name?.lowercased() ?? ""
     if !group.isEmpty && group != runner.group.lowercased() { return false }
@@ -48,14 +52,16 @@ struct Job: Decodable, Sendable {
 struct Demand: Sendable {
   var needed = Set<String>()
   var wake = [Runner]()
+  var sources = [String: WakeSource]()
   init(_ jobs: [(String, Job)], states: [String: State]) {
     let choices = jobs.map { repo, job in
-      Runner.fleet.filter { r in
+      let pool = Runner.fleet.filter { r in
         guard let remote = states[r.id]?.remote else { return false }
         return job.matches(r, remote, repo: repo)
       }
-    }.sorted { $0.count < $1.count }
-    for pool in choices {
+      return (pool, WakeSource(repo: repo, job: job))
+    }.sorted { $0.0.count < $1.0.count }
+    for (pool, source) in choices {
       let free = pool.filter { !needed.contains($0.id) }
       if let ready = free.first(where: { states[$0.id]?.safeToStop == true }) {
         needed.insert(ready.id)
@@ -64,6 +70,7 @@ struct Demand: Sendable {
       }) {
         needed.insert(offline.id)
         wake.append(offline)
+        sources[offline.id] = source
       }
     }
   }

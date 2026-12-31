@@ -89,7 +89,8 @@ actor Fleet {
     return result
   }
 
-  func change(_ r: Runner, on: Bool, idleMinutes: Int? = nil) throws {
+  @discardableResult
+  func change(_ r: Runner, on: Bool, idleMinutes: Int? = nil) throws -> Date? {
     if !on, let minutes = idleMinutes {
       guard [15, 30, 60].contains(minutes) else { throw Failure("Invalid idle timer") }
       let args = ["-maxdepth", "1", "-name", "Worker_*.log", "-mmin", "-\(minutes)", "-print"]
@@ -107,7 +108,7 @@ actor Fleet {
     guard let state = try snapshot()[r.id], let running = state.running else {
       throw Failure("Local state unavailable")
     }
-    guard running != on else { return }
+    guard running != on else { return nil }
     guard on || state.safeToStop else {
       throw Failure("Skipped because GitHub did not confirm idle status.")
     }
@@ -125,12 +126,14 @@ actor Fleet {
       }
     }
     if on {
+      let started = Date()
       try control("enable", target)
       if (try? run(launch, ["print", target])) == nil {
         try control("bootstrap", domain, file)
       } else {
         try control("kickstart", target)
       }
+      return started
     } else {
       try control("disable", target)
       do {
@@ -141,5 +144,6 @@ actor Fleet {
         throw error
       }
     }
+    return nil
   }
 }

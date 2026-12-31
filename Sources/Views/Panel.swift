@@ -67,7 +67,13 @@ struct Panel: View {
       } else if settings {
         AutomationView(store: store)
       } else if let selected {
-        RunnerDetail(store: store, runner: selected)
+        ViewThatFits(in: .vertical) {
+          VStack(spacing: 14) { RunnerDetail(store: store, runner: selected) }
+            .fixedSize(horizontal: false, vertical: true)
+          ScrollView {
+            VStack(spacing: 14) { RunnerDetail(store: store, runner: selected) }
+          }
+        }.frame(maxHeight: max(220, (NSScreen.main?.visibleFrame.height ?? 800) - 210))
       } else {
         Overview(store: store)
         let height = min(

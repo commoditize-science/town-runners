@@ -24,6 +24,7 @@ import SwiftUI
       clock = IdleClock()
     }
   }
+  var wakeHistory = WakeHistory()
   var saved = [String: Double]()
   private var clock = IdleClock()
   private var lastChange = Date.distantPast
@@ -110,7 +111,7 @@ import SwiftUI
       }
       if !starts.isEmpty {
         for runner in starts { wakeAttempts[runner.id] = Date() }
-        apply(starts.map { ($0, true) })
+        apply(starts.map { ($0, true) }, sources: demand.sources)
         return
       }
       guard report.healthy else { return }
@@ -130,7 +131,9 @@ import SwiftUI
     apply(start.map { ($0, true) } + stop.map { ($0, false) })
   }
 
-  func apply(_ changes: [(Runner, Bool)], automatic: Int? = nil) {
+  func apply(
+    _ changes: [(Runner, Bool)], automatic: Int? = nil, sources: [String: WakeSource] = [:]
+  ) {
     guard pending == nil, let first = changes.first else { return }
     pending = first.0.id
     message = ""
@@ -143,7 +146,7 @@ import SwiftUI
         pending = runner.id
         let before = states[runner.id]?.resident
         do {
-          try await fleet.change(runner, on: on, idleMinutes: automatic)
+          let started = try await fleet.change(runner, on: on, idleMinutes: automatic)
           for _ in 0..<12 {
             try await Task.sleep(for: .seconds(2))
             await refresh()
@@ -152,7 +155,11 @@ import SwiftUI
           guard states[runner.id]?.running == on else {
             throw Failure("Change not confirmed. Refresh to check.")
           }
-          if !on { saved[runner.id] = before }
+          if on {
+            wakeHistory.confirmedStart(runner.id, source: sources[runner.id], started: started)
+          } else {
+            saved[runner.id] = before
+          }
         } catch { message = runner.title + " · " + error.localizedDescription }
       }
     }
