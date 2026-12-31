@@ -3,8 +3,16 @@ import SwiftUI
 
 struct AutomationView: View {
   @Bindable var store: Store
+  private func setting(_ title: String, symbol: String, value: Binding<Bool>) -> some View {
+    HStack {
+      Label(title, systemImage: symbol).font(.headline)
+      Spacer()
+      Toggle(title, isOn: value).labelsHidden()
+    }
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 8) {
         Label("Auto-sleep", systemImage: "moon.zzz").font(.headline)
         Picker("Idle time", selection: $store.minutes) {
@@ -16,9 +24,7 @@ struct AutomationView: View {
       }
       Divider()
       VStack(alignment: .leading, spacing: 6) {
-        Toggle(isOn: $store.wake) {
-          Label("Smart wake", systemImage: "bolt.horizontal").font(.headline)
-        }
+        setting("Smart wake", symbol: "bolt.horizontal", value: $store.wake)
         Text(
           "Starts matching runners for queued jobs, even after Sleep. Checks can take several minutes."
         )
@@ -28,11 +34,11 @@ struct AutomationView: View {
         }
       }
       Divider()
-      Toggle(isOn: Binding(get: { store.login }, set: store.toggleLogin)) {
-        Label("Launch at login", systemImage: "power").font(.headline)
-      }
+      setting(
+        "Launch at login", symbol: "power",
+        value: Binding(get: { store.login }, set: store.toggleLogin))
       if store.loginStatus == .requiresApproval || store.loginError != nil {
-        Text(store.loginError ?? "Allow TownRunners in System Settings to finish setup.")
+        Text(store.loginError ?? "Allow Town Runners in System Settings to finish setup.")
           .font(.callout).foregroundStyle(.orange)
         Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
       }

@@ -20,9 +20,9 @@ struct Panel: View {
           Button {
             navigate()
           } label: {
-            Image(systemName: "chevron.left").frame(width: 20, height: 23)
+            Image(systemName: "chevron.left").frame(width: 30, height: 30)
           }
-          .buttonStyle(.glass).help("Back to runners").keyboardShortcut(.cancelAction)
+          .buttonStyle(PanelButton()).help("Back to runners").keyboardShortcut(.cancelAction)
         }
         VStack(alignment: .leading, spacing: 2) {
           Text(selected?.title ?? (settings ? "Automation" : "Town Runners"))
@@ -33,23 +33,23 @@ struct Panel: View {
           .lineLimit(1).textSelection(.enabled)
         }
         Spacer()
-        GlassEffectContainer(spacing: 8) {
+        Group {
           HStack(spacing: 8) {
             Button {
               store.message = ""
               Task { await store.refresh() }
             } label: {
-              Image(systemName: "arrow.clockwise").frame(width: 20, height: 23)
+              Image(systemName: "arrow.clockwise").frame(width: 30, height: 30)
                 .symbolEffect(.rotate, isActive: store.refreshing && !reduceMotion)
             }.help("Refresh").disabled(store.pending != nil || store.refreshing)
             if !settings {
               Button {
                 navigate(automation: true)
               } label: {
-                Image(systemName: "gearshape").frame(width: 20, height: 23)
+                Image(systemName: "gearshape").frame(width: 30, height: 30)
               }.help("Automation settings")
             }
-          }.buttonStyle(.glass)
+          }.buttonStyle(PanelButton())
         }
       }
       if Runner.fleet.isEmpty {
@@ -115,6 +115,7 @@ struct Panel: View {
       }.font(.callout).foregroundStyle(.secondary)
     }
     .padding(18).frame(width: 448)
+    .background(Color(nsColor: .windowBackgroundColor).opacity(0.94))
     .task {
       let watcher = LimaDirWatcher {
         Task { @MainActor in if store.pending == nil { await store.refresh() } }
@@ -126,5 +127,17 @@ struct Panel: View {
         do { try await Task.sleep(for: .seconds(15)) } catch { return }
       }
     }
+  }
+}
+
+private struct PanelButton: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: 14, weight: .medium))
+      .foregroundStyle(.primary)
+      .background(.primary.opacity(configuration.isPressed ? 0.16 : 0.07), in: .circle)
+      .contentShape(.circle)
+      .opacity(enabled ? 1 : 0.65)
   }
 }

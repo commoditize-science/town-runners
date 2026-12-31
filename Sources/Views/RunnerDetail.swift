@@ -12,23 +12,23 @@ struct RunnerDetail: View {
       PowerSwitch(store: store, runner: runner, state: state)
     }
     VStack(alignment: .leading, spacing: 12) {
-      LabeledContent("GitHub", value: state.remote?.status.capitalized ?? "Unverified")
-      LabeledContent("Runner group", value: runner.group)
-      LabeledContent("Host", value: runner.vm ?? "This Mac")
+      DetailField("GitHub", value: state.remote?.status.capitalized ?? "Unverified")
+      DetailField("Runner group", value: runner.group)
+      DetailField("Host", value: runner.vm ?? "This Mac")
       if runner.vm != nil {
         Divider()
-        LabeledContent("Virtual CPUs", value: state.cpus > 0 ? String(state.cpus) : "—")
-        LabeledContent("Configured memory", value: state.gib > 0 ? "\(state.gib) GiB" : "—")
-        LabeledContent(
+        DetailField("Virtual CPUs", value: state.cpus > 0 ? String(state.cpus) : "—")
+        DetailField("Configured memory", value: state.gib > 0 ? "\(state.gib) GiB" : "—")
+        DetailField(
           "Resident memory", value: state.resident.map { String(format: "%.2f GiB", $0) } ?? "—")
       } else {
         Text(
-          "Runs directly on this Mac. Switching it off stops the runner service and leaves the GPU available to other apps."
+          "Stopping this runner leaves the GPU available to other apps."
         )
-        .foregroundStyle(.secondary).font(.callout)
+        .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       if let repos = runner.repositories {
-        LabeledContent("Repositories", value: repos.joined(separator: ", "))
+        DetailField("Repositories", value: repos.joined(separator: ", "))
       }
       Divider()
       Text("GitHub labels").font(.headline)
@@ -41,6 +41,24 @@ struct RunnerDetail: View {
     } else if store.wake {
       Label("Queued jobs can wake this runner.", systemImage: "bolt.horizontal").font(.callout)
         .foregroundStyle(.secondary)
+    }
+  }
+}
+
+private struct DetailField: View {
+  let title: String
+  let value: String
+  init(_ title: String, value: String) {
+    self.title = title
+    self.value = value
+  }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(title).foregroundStyle(.secondary).fixedSize()
+      Spacer(minLength: 0)
+      Text(value).fontWeight(.medium).multilineTextAlignment(.trailing)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 }
