@@ -2,7 +2,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor @Observable final class StackStore {
-  let controller = StackController()
+  private let controller: StackController
+  private let folder: URL
+
+  init(controller: StackController = StackController(), folder: URL = Stack.folder) {
+    self.controller = controller
+    self.folder = folder
+  }
+
   var stacks = [Stack]()
   var inventory = [String: StackController.Inventory]()
   var changing: String?
@@ -17,10 +24,10 @@ import UniformTypeIdentifiers
     defer { checking = false }
     do {
       try FileManager.default.createDirectory(
-        at: Stack.folder, withIntermediateDirectories: true,
+        at: folder, withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700])
       let files = try FileManager.default.contentsOfDirectory(
-        at: Stack.folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+        at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
       let list = try files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.map(
         Stack.load)
       try Stack.validate(list)
@@ -39,15 +46,30 @@ import UniformTypeIdentifiers
   }
 
   func change(_ stack: Stack, service: String? = nil, on: Bool) {
-    guard changing == nil else { return }
-    changing =
-      (on ? "Starting " : "Stopping ")
-      + (stack.services.first { $0.id == service }?.name ?? stack.name)
+    change([stack], service: service, on: on)
+  }
+
+  func changeAll(on: Bool) {
+    change(stacks, service: nil, on: on)
+  }
+
+  private func change(_ targets: [Stack], service: String?, on: Bool) {
+    guard changing == nil, !targets.isEmpty else { return }
+    changing = on ? "Starting" : "Stopping"
     error = ""
     Task {
-      do { try await controller.change(stack, service: service, on: on) } catch {
-        self.error = error.localizedDescription
+      var failures = [String]()
+      for stack in targets {
+        let name = stack.services.first { $0.id == service }?.name ?? stack.name
+        changing = (on ? "Starting " : "Stopping ") + name
+        do {
+          try await controller.change(stack, service: service, on: on)
+          inventory[stack.id] = try await controller.inspect(stack)
+        } catch {
+          failures.append(stack.name + " · " + error.localizedDescription)
+        }
       }
+      error = failures.joined(separator: "\n")
       changing = nil
       await reload()
     }
@@ -61,7 +83,7 @@ import UniformTypeIdentifiers
     }
   ) {
     guard (1...65535).contains(port), let url = URL(string: "http://localhost:\(port)") else { return }
-    // Activating the browser dismisses the transient MenuBarExtra window.
+    // Ask the browser to keep focus on Stacks when it supports background opens.
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
     open(url, configuration) { [weak self] failure in
@@ -85,7 +107,7 @@ import UniformTypeIdentifiers
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
       try encoder.encode(stack).write(
-        to: Stack.folder.appending(path: stack.id + ".json"), options: .withoutOverwriting)
+        to: folder.appending(path: stack.id + ".json"), options: .withoutOverwriting)
       importCandidate = nil
       Task { await reload() }
     } catch { self.error = error.localizedDescription }

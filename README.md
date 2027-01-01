@@ -13,6 +13,8 @@ Use [stack.example.json](stack.example.json) as a starting point. A stack has an
 
 Install the required helpers with Homebrew (`tmux` for commands and Docker CLI for containers). Use letters, digits, underscores and dashes for IDs. Declare dependencies before their consumers and reference their IDs with `requires`. Starting a service brings up its dependencies. Stopping the stack reverses the order. The app sends Ctrl-C to the matching tmux pane and never deletes containers or volumes. It leaves unrelated sessions untouched. An optional `session` can adopt an existing single-pane session when its starting directory and command match.
 
+Use **Start stack** or **Stop stack** on a card to manage its services together. With multiple stacks, **Start all** and **Stop all** appear above the list. If one stack fails, the others still run their requested action.
+
 Stack controls are manual. Runner presets, smart wake and auto-sleep never change them. The memory estimate sums resident memory of command process trees and excludes Docker. Quitting the app leaves stacks running.
 
 ## Runner setup

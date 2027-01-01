@@ -37,6 +37,21 @@ struct StacksView: View {
             description: Text("Import a JSON file to manage hot reload services and containers.")
           ).frame(height: 160)
         } else {
+          if model.stacks.count > 1 {
+            let states = model.stacks.flatMap { stack in
+              stack.services.compactMap { model.inventory[stack.id]?[$0.id] }
+            }
+            HStack {
+              Text("\(model.stacks.count) stacks").font(.headline)
+              Spacer()
+              Button("Start all", systemImage: "play.fill") { model.changeAll(on: true) }
+                .disabled(!states.contains { !$0.running })
+              Button("Stop all", systemImage: "stop.fill") { model.changeAll(on: false) }
+                .disabled(!states.contains { $0.running })
+            }
+            .disabled(model.changing != nil || states.count != model.stacks.flatMap(\.services).count)
+            Divider()
+          }
           ScrollView {
             cards.fixedSize(horizontal: false, vertical: true)
               .onGeometryChange(for: CGFloat.self) {
@@ -115,13 +130,13 @@ private struct StackCard: View {
         Button {
           model.change(stack, on: true)
         } label: {
-          Label("Start all", systemImage: "play.fill")
+          Label("Start stack", systemImage: "play.fill")
         }
         .disabled(count == stack.services.count)
         Button {
           model.change(stack, on: false)
         } label: {
-          Label("Stop all", systemImage: "stop.fill")
+          Label("Stop stack", systemImage: "stop.fill")
         }
         .disabled(count == 0)
       }.disabled(model.changing != nil || states.isEmpty)

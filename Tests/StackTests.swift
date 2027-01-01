@@ -135,3 +135,49 @@ private func manifest(_ services: String) throws -> Stack {
   }
   #expect(destinations == ["http://localhost:3001", "http://localhost:3002"])
 }
+
+@MainActor @Test func stackActionScopes() async throws {
+  let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  for id in ["first", "second"] {
+    let stack = Stack(id: id, name: id, services: [.init(id: "db", name: "DB", container: id)])
+    try JSONEncoder().encode(stack).write(to: folder.appending(path: id + ".json"))
+  }
+  let active = Mutex(Set<String>())
+  let controller = StackController { _, args in
+    if args.first == "context" { return "unix:///var/run/docker.sock" }
+    guard args.first == "--context" else { return "" }
+    return active.withLock { running in
+      switch args[2] {
+      case "ps":
+        return ["first", "second"].map { id in
+          "\(id)|\(id)|" + (running.contains(id) ? "running" : "exited")
+        }.joined(separator: "\n")
+      case "start": running.insert(args.last!)
+      case "stop": running.remove(args.last!)
+      default: Issue.record("Unexpected Docker command")
+      }
+      return ""
+    }
+  }
+  let store = StackStore(controller: controller, folder: folder)
+  func settle() async throws {
+    for _ in 0..<200 {
+      if store.changing == nil && !store.checking { break }
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    try #require(store.changing == nil && store.error.isEmpty)
+  }
+  await store.reload()
+  let first = try #require(store.stacks.first)
+  store.change(first, on: true)
+  try await settle()
+  #expect(active.withLock { $0 } == ["first"])
+  store.changeAll(on: true)
+  try await settle()
+  #expect(active.withLock { $0 } == ["first", "second"])
+  store.changeAll(on: false)
+  try await settle()
+  #expect(active.withLock { $0.isEmpty })
+}
