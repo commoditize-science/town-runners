@@ -29,11 +29,11 @@ actor StackController {
     }
   }
 
-  private func dockerArgs(_ stack: DevStack) -> [String] {
+  private func dockerArgs(_ stack: Stack) -> [String] {
     ["--context", stack.dockerContext ?? "default"]
   }
 
-  func inspect(_ stack: DevStack) throws -> Inventory {
+  func inspect(_ stack: Stack) throws -> Inventory {
     let sessions = stack.services.contains { $0.session != nil } ? try panes() : []
     var containers = [String: (String, String)]()
     if stack.services.contains(where: { $0.container != nil }) {
@@ -124,7 +124,7 @@ actor StackController {
     return result
   }
 
-  func change(_ stack: DevStack, service id: String?, on: Bool) async throws {
+  func change(_ stack: Stack, service id: String?, on: Bool) async throws {
     for service in stack.selection(id, on: on) {
       let states = try inspect(stack)
       guard let status = states[service.id] else { throw Failure("Missing service.") }

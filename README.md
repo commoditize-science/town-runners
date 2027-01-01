@@ -2,9 +2,9 @@
 
 A native SwiftUI menu bar app for managing self-hosted GitHub Actions runners on a Mac. It groups Lima workers, dedicated builders, and a native macOS service. Select a runner to see its GitHub labels, group, host, and resources.
 
-## Local development stacks
+## Stacks
 
-Open **Dev Stacks → Add stack**, select a trusted JSON file and review the commands before adding it. The app copies the definition into `~/Library/Application Support/TownRunners/Stacks/`. Importing never runs a command. **Stack files** opens the local copies for editing or removal. Stop the stack before changing its commands or deleting its file. Changes are picked up while the tab is open. No GitHub runner profile is required for this tab.
+Open **Stacks → Add stack**, select a trusted JSON file and review the commands before adding it. The app copies the definition into `~/Library/Application Support/TownRunners/Stacks/`. Importing never runs a command. **Stack files** opens the local copies for editing or removal. Stop the stack before changing its commands or deleting its file. Changes are picked up while the tab is open. No GitHub runner profile is required for this tab.
 
 Use [stack.example.json](stack.example.json) as a starting point. A stack has an `id`, a display `name`, and an ordered `services` array. Each service needs a unique `id`, a `name`, and one of the following.
 

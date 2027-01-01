@@ -1,7 +1,7 @@
 import Foundation
 
 /// An ordered set of local foreground commands and existing Docker containers.
-struct DevStack: Codable, Identifiable, Sendable {
+struct Stack: Codable, Identifiable, Sendable {
   let id: String
   let name: String
   var dockerContext: String?
@@ -66,7 +66,7 @@ struct DevStack: Codable, Identifiable, Sendable {
     return stack
   }
 
-  static func validate(_ stacks: [DevStack]) throws {
+  static func validate(_ stacks: [Stack]) throws {
     var keys = Set<String>()
     for stack in stacks {
       guard keys.insert("stack:" + stack.id).inserted else { throw Failure("Duplicate stack ID.") }
@@ -99,7 +99,7 @@ struct ServiceStatus: Sendable {
   var listening = Set<Int>()
   var memoryMB = 0
   var running: Bool { target != nil }
-  func ready(_ service: DevStack.Service) -> Bool {
+  func ready(_ service: Stack.Service) -> Bool {
     running && Set(service.ports ?? []).isSubset(of: listening)
   }
 }

@@ -2,8 +2,8 @@ import SwiftUI
 
 struct Panel: View {
   let store: Store
-  @AppStorage("showDevStacks") private var dev = false
-  var showingStacks: Bool { root && dev }
+  @AppStorage("showStacks") private var stacksSelected = false
+  var showingStacks: Bool { root && stacksSelected }
   @State private var settings = false
   @State private var selected: Runner?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,7 +29,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(selected?.title ?? (settings ? "Automation" : "Town Runners"))
             .font(.system(size: 19, weight: .semibold, design: .rounded))
-          Text(showingStacks ? "Local development" : selected?.id ?? Profile.current.organization)
+          Text(showingStacks ? "Local services" : selected?.id ?? Profile.current.organization)
             .font(.callout).foregroundStyle(
               .secondary
             )
@@ -67,9 +67,9 @@ struct Panel: View {
         }
       }
       if root {
-        Picker("View", selection: $dev) {
+        Picker("View", selection: $stacksSelected) {
           Text("Runners").tag(false)
-          Text("Dev Stacks").tag(true)
+          Text("Stacks").tag(true)
         }.labelsHidden().pickerStyle(.segmented)
       }
       if showingStacks {
@@ -124,7 +124,7 @@ struct Panel: View {
       HStack(spacing: 12) {
         if showingStacks {
           Label("Manual control", systemImage: "hand.raised").help(
-            "CI presets and automation never control development stacks.")
+            "CI presets and automation never control stacks.")
         } else {
           Button {
             navigate(automation: !settings)

@@ -4,11 +4,11 @@ import Testing
 
 @testable import TownRunners
 
-private func manifest(_ services: String) throws -> DevStack {
+private func manifest(_ services: String) throws -> Stack {
   let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
   defer { try? FileManager.default.removeItem(at: file) }
   try Data("{\"id\":\"demo\",\"name\":\"Example\",\"services\":[\(services)]}".utf8).write(to: file)
-  return try DevStack.load(file)
+  return try Stack.load(file)
 }
 
 @Test func stackDependencies() throws {
@@ -23,7 +23,7 @@ private func manifest(_ services: String) throws -> DevStack {
   #expect(stack.selection(nil, on: false).map(\.id) == ["docs", "web", "api", "db"])
   #expect(stack.services[2].session == "tr-demo-web")
   #expect(stack.services[2].directory?.hasPrefix("/") == true)
-  #expect(throws: Failure.self) { try DevStack.validate([stack, stack]) }
+  #expect(throws: Failure.self) { try Stack.validate([stack, stack]) }
   #expect(throws: Failure.self) {
     try manifest(#"{"id":"app","name":"A","command":"run","requires":["missing"]}"#)
   }
@@ -51,10 +51,10 @@ private func manifest(_ services: String) throws -> DevStack {
 @Test func readInstalledStacks() async throws {
   guard ProcessInfo.processInfo.environment["TOWN_STACKS_LOCAL"] == "1" else { return }
   let files = try FileManager.default.contentsOfDirectory(
-    at: DevStack.folder, includingPropertiesForKeys: nil
+    at: Stack.folder, includingPropertiesForKeys: nil
   ).filter { $0.pathExtension == "json" }
   for file in files {
-    let stack = try DevStack.load(file)
+    let stack = try Stack.load(file)
     let states = try await StackController().inspect(stack)
     for service in stack.services {
       let status = try #require(states[service.id])
@@ -117,7 +117,7 @@ private func manifest(_ services: String) throws -> DevStack {
 @Test func reusableExample() throws {
   let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "stack.example.json")
-  let stack = try DevStack.load(file)
+  let stack = try Stack.load(file)
   #expect(
     stack.services.first?.directory == file.deletingLastPathComponent().appending(path: "api").path)
   #expect(stack.selection("web", on: true).map(\.id) == ["api", "web"])

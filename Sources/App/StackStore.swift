@@ -3,12 +3,12 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable final class StackStore {
   let controller = StackController()
-  var stacks = [DevStack]()
+  var stacks = [Stack]()
   var inventory = [String: StackController.Inventory]()
   var changing: String?
   var checking = false
   var error = ""
-  var importCandidate: DevStack?
+  var importCandidate: Stack?
   var updated = Date.distantPast
 
   func reload() async {
@@ -17,13 +17,13 @@ import UniformTypeIdentifiers
     defer { checking = false }
     do {
       try FileManager.default.createDirectory(
-        at: DevStack.folder, withIntermediateDirectories: true,
+        at: Stack.folder, withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700])
       let files = try FileManager.default.contentsOfDirectory(
-        at: DevStack.folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+        at: Stack.folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
       let list = try files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.map(
-        DevStack.load)
-      try DevStack.validate(list)
+        Stack.load)
+      try Stack.validate(list)
       stacks = list
       for stack in stacks {
         do { inventory[stack.id] = try await controller.inspect(stack) } catch {
@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
     }
   }
 
-  func change(_ stack: DevStack, service: String? = nil, on: Bool) {
+  func change(_ stack: Stack, service: String? = nil, on: Bool) {
     guard changing == nil else { return }
     changing =
       (on ? "Starting " : "Stopping ")
@@ -55,20 +55,20 @@ import UniformTypeIdentifiers
 
   func preview(_ url: URL) {
     do {
-      let stack = try DevStack.load(url)
-      try DevStack.validate(stacks + [stack])
+      let stack = try Stack.load(url)
+      try Stack.validate(stacks + [stack])
       importCandidate = stack
       error = ""
     } catch { self.error = error.localizedDescription }
   }
 
-  func add(_ stack: DevStack) {
+  func add(_ stack: Stack) {
     do {
-      try DevStack.validate(stacks + [stack])
+      try Stack.validate(stacks + [stack])
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
       try encoder.encode(stack).write(
-        to: DevStack.folder.appending(path: stack.id + ".json"), options: .withoutOverwriting)
+        to: Stack.folder.appending(path: stack.id + ".json"), options: .withoutOverwriting)
       importCandidate = nil
       Task { await reload() }
     } catch { self.error = error.localizedDescription }

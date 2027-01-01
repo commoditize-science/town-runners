@@ -33,7 +33,7 @@ struct StacksView: View {
       } else {
         if model.stacks.isEmpty {
           ContentUnavailableView(
-            "Local development", systemImage: "terminal",
+            "Local services", systemImage: "terminal",
             description: Text("Import a JSON file to manage hot reload services and containers.")
           ).frame(height: 160)
         } else {
@@ -57,7 +57,7 @@ struct StacksView: View {
           }
           Spacer()
           Button {
-            NSWorkspace.shared.open(DevStack.folder)
+            NSWorkspace.shared.open(Stack.folder)
           } label: {
             Label("Stack files", systemImage: "folder")
           }
@@ -95,7 +95,7 @@ struct StacksView: View {
 
 private struct StackCard: View {
   let model: StackStore
-  let stack: DevStack
+  let stack: Stack
   let states: StackController.Inventory
   var body: some View {
     let count = states.values.filter(\.running).count
