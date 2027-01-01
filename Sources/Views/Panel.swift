@@ -2,6 +2,8 @@ import SwiftUI
 
 struct Panel: View {
   let store: Store
+  @AppStorage("showDevStacks") private var dev = false
+  var showingStacks: Bool { root && dev }
   @State private var settings = false
   @State private var selected: Runner?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,22 +29,34 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(selected?.title ?? (settings ? "Automation" : "Town Runners"))
             .font(.system(size: 19, weight: .semibold, design: .rounded))
-          Text(selected?.id ?? Profile.current.organization).font(.callout).foregroundStyle(
-            .secondary
-          )
-          .lineLimit(1).textSelection(.enabled)
+          Text(showingStacks ? "Local development" : selected?.id ?? Profile.current.organization)
+            .font(.callout).foregroundStyle(
+              .secondary
+            )
+            .lineLimit(1).textSelection(.enabled)
         }
         Spacer()
         Group {
           HStack(spacing: 8) {
             Button {
+              if showingStacks {
+                store.stacks.error = ""
+                Task { await store.stacks.reload() }
+                return
+              }
               store.message = ""
               Task { await store.refresh() }
             } label: {
               Image(systemName: "arrow.clockwise").frame(width: 30, height: 30)
-                .symbolEffect(.rotate, isActive: store.refreshing && !reduceMotion)
-            }.help("Refresh").disabled(store.pending != nil || store.refreshing)
-            if !settings {
+                .symbolEffect(
+                  .rotate,
+                  isActive: (showingStacks ? store.stacks.checking : store.refreshing)
+                    && !reduceMotion)
+            }.help("Refresh").disabled(
+              showingStacks
+                ? (store.stacks.checking || store.stacks.changing != nil)
+                : (store.pending != nil || store.refreshing))
+            if !settings && !showingStacks {
               Button {
                 navigate(automation: true)
               } label: {
@@ -52,7 +66,15 @@ struct Panel: View {
           }.buttonStyle(PanelButton())
         }
       }
-      if Runner.fleet.isEmpty {
+      if root {
+        Picker("View", selection: $dev) {
+          Text("Runners").tag(false)
+          Text("Dev Stacks").tag(true)
+        }.labelsHidden().pickerStyle(.segmented)
+      }
+      if showingStacks {
+        StacksView(model: store.stacks)
+      } else if Runner.fleet.isEmpty {
         ContentUnavailableView {
           Label("Set up your runners", systemImage: "server.rack")
         } description: {
@@ -78,7 +100,7 @@ struct Panel: View {
         Overview(store: store)
         let height = min(
           CGFloat(Runner.fleet.count * 41 + Set(Runner.fleet.map(\.role)).count * 35),
-          max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 278))
+          max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 320))
         ScrollView {
           VStack(spacing: 0) {
             ForEach(Role.allCases, id: \.self) { role in
@@ -90,25 +112,33 @@ struct Panel: View {
           }
         }.scrollBounceBehavior(.basedOnSize).frame(height: height)
       }
-      if !store.message.isEmpty {
+      if !showingStacks && !store.message.isEmpty {
         Text(store.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(store.message)
-      } else if store.states.values.contains(where: { $0.running == true && $0.remote == nil }) {
+      } else if !showingStacks
+        && store.states.values.contains(where: { $0.running == true && $0.remote == nil })
+      {
         Text("GitHub unavailable. Unverified runners stay on.").font(.caption).foregroundStyle(
           .orange)
       }
       Divider()
       HStack(spacing: 12) {
-        Button {
-          navigate(automation: !settings)
-        } label: {
-          HStack(spacing: 12) {
-            Label(store.minutes == 0 ? "Sleep off" : "\(store.minutes) min", systemImage: "moon")
-            Label(store.wake ? "Smart wake" : "Wake off", systemImage: "bolt.horizontal")
-          }
-        }.buttonStyle(.plain).help(store.queueStatus)
+        if showingStacks {
+          Label("Manual control", systemImage: "hand.raised").help(
+            "CI presets and automation never control development stacks.")
+        } else {
+          Button {
+            navigate(automation: !settings)
+          } label: {
+            HStack(spacing: 12) {
+              Label(store.minutes == 0 ? "Sleep off" : "\(store.minutes) min", systemImage: "moon")
+              Label(store.wake ? "Smart wake" : "Wake off", systemImage: "bolt.horizontal")
+            }
+          }.buttonStyle(.plain).help(store.queueStatus)
+        }
         Spacer()
-        if store.lastRefresh != .distantPast {
-          Text(store.lastRefresh, format: .dateTime.hour().minute().second()).monospacedDigit()
+        let updated = showingStacks ? store.stacks.updated : store.lastRefresh
+        if updated != .distantPast {
+          Text(updated, format: .dateTime.hour().minute().second()).monospacedDigit()
             .help("Last refresh")
         }
         Button {
@@ -116,7 +146,9 @@ struct Panel: View {
         } label: {
           Image(systemName: "power").frame(width: 22, height: 18)
         }
-        .buttonStyle(.plain).keyboardShortcut("q").disabled(store.pending != nil)
+        .buttonStyle(.plain).keyboardShortcut("q").disabled(
+          store.pending != nil || store.stacks.changing != nil
+        )
         .help("Quit Town Runners and pause automation")
       }.font(.callout).foregroundStyle(.secondary)
     }

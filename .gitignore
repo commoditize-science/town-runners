@@ -11,3 +11,5 @@ profile.json
 .swiftpm/
 *.xcuserstate
 *.log
+stacks/
+*.stack.json

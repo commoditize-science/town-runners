@@ -1,0 +1,187 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct StacksView: View {
+  @Bindable var model: StackStore
+  @State private var importing = false
+  @State private var contentHeight: CGFloat = 270
+  var body: some View {
+    VStack(spacing: 12) {
+      if let candidate = model.importCandidate {
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Add \(candidate.name)?").font(.headline)
+          Text("Only add trusted stacks. Starting a service runs its command as you.")
+            .foregroundStyle(.secondary)
+          ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+              ForEach(candidate.services) { service in
+                Text(service.name).fontWeight(.medium)
+                if let dir = service.directory { Text(dir).foregroundStyle(.secondary) }
+                Text(
+                  service.command
+                    ?? "Docker · \(candidate.dockerContext ?? "default") · \(service.container ?? "")"
+                ).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+              }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+          }.frame(height: 230)
+          HStack {
+            Button("Cancel") { model.importCandidate = nil }
+            Spacer()
+            Button("Add stack") { model.add(candidate) }.buttonStyle(.borderedProminent)
+          }
+        }
+      } else {
+        if model.stacks.isEmpty {
+          ContentUnavailableView(
+            "Local development", systemImage: "terminal",
+            description: Text("Import a JSON file to manage hot reload services and containers.")
+          ).frame(height: 160)
+        } else {
+          ScrollView {
+            cards.fixedSize(horizontal: false, vertical: true)
+              .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+              } action: {
+                contentHeight = ceil($0)
+              }
+          }.scrollBounceBehavior(.basedOnSize)
+            .frame(
+              height: min(
+                contentHeight, max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 300)))
+        }
+        HStack {
+          Button {
+            importing = true
+          } label: {
+            Label("Add stack", systemImage: "plus")
+          }
+          Spacer()
+          Button {
+            NSWorkspace.shared.open(DevStack.folder)
+          } label: {
+            Label("Stack files", systemImage: "folder")
+          }
+        }.buttonStyle(.borderless).disabled(model.changing != nil)
+      }
+      if let action = model.changing {
+        HStack {
+          ProgressView().controlSize(.small)
+          Text(action + "…")
+        }
+      }
+      if !model.error.isEmpty {
+        Text(model.error).font(.callout).foregroundStyle(.orange).lineLimit(3).help(model.error)
+      }
+    }
+    .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+      if case .success(let file) = result { model.preview(file) }
+    }
+    .task {
+      while !Task.isCancelled {
+        await model.reload()
+        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      }
+    }
+  }
+
+  var cards: some View {
+    VStack(spacing: 18) {
+      ForEach(model.stacks) { stack in
+        StackCard(model: model, stack: stack, states: model.inventory[stack.id] ?? [:])
+      }
+    }
+  }
+}
+
+private struct StackCard: View {
+  let model: StackStore
+  let stack: DevStack
+  let states: StackController.Inventory
+  var body: some View {
+    let count = states.values.filter(\.running).count
+    let mb = states.values.reduce(0) { $0 + $1.memoryMB }
+    VStack(spacing: 10) {
+      HStack {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(stack.name).font(.headline)
+          Text(
+            "\(count) of \(stack.services.count) on"
+              + (mb > 0 ? String(format: "  ·  %.1f GiB", Double(mb) / 1024) : "")
+          )
+          .font(.caption).foregroundStyle(.secondary).help(
+            "Combined resident memory of local processes, excluding Docker")
+        }
+        Spacer()
+        Button {
+          model.change(stack, on: true)
+        } label: {
+          Label("Start all", systemImage: "play.fill")
+        }
+        .disabled(count == stack.services.count)
+        Button {
+          model.change(stack, on: false)
+        } label: {
+          Label("Stop all", systemImage: "stop.fill")
+        }
+        .disabled(count == 0)
+      }.disabled(model.changing != nil || states.isEmpty)
+      VStack(spacing: 0) {
+        ForEach(stack.services) { service in
+          let state = states[service.id] ?? ServiceStatus()
+          let locked = stack.services.contains {
+            ($0.requires ?? []).contains(service.id) && states[$0.id]?.running == true
+          }
+          HStack(spacing: 10) {
+            Image(systemName: service.container == nil ? "terminal" : "shippingbox").frame(
+              width: 18
+            ).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(service.name).fontWeight(.medium)
+              if let note = service.note ?? service.container ?? service.session {
+                Text(note).foregroundStyle(.secondary).font(.caption).lineLimit(1)
+              }
+            }
+            Spacer(minLength: 2)
+            ForEach(service.ports ?? [], id: \.self) { port in
+              Link(destination: URL(string: "http://localhost:\(port)")!) {
+                Text(verbatim: ":\(port)")
+              }
+              .font(.callout.monospacedDigit()).disabled(!state.listening.contains(port))
+              .help(Text(verbatim: "Open localhost:\(port)"))
+            }
+            HStack(spacing: 5) {
+              Circle().fill(
+                state.blocked != nil
+                  ? Color.orange
+                  : state.ready(service)
+                    ? .green : state.running ? .orange : .secondary.opacity(0.5)
+              ).frame(width: 7, height: 7)
+              Text(
+                states[service.id] == nil
+                  ? "…"
+                  : state.blocked != nil
+                    ? "Check" : state.ready(service) ? "On" : state.running ? "Waiting" : "Off"
+              ).font(.callout)
+            }.frame(width: 62, alignment: .leading)
+            Toggle(
+              service.name,
+              isOn: Binding(
+                get: { state.running }, set: { model.change(stack, service: service.id, on: $0) })
+            )
+            .labelsHidden().toggleStyle(.switch).controlSize(.small)
+            .disabled(
+              states[service.id] == nil || model.changing != nil || state.blocked != nil
+                || (locked && state.running)
+            )
+            .help(locked ? "Stop dependent services first" : "Toggle " + service.name)
+          }.frame(minHeight: 51)
+          if let reason = state.blocked {
+            Text(reason).font(.caption).foregroundStyle(.orange).padding(.bottom, 6)
+          }
+          if service.id != stack.services.last?.id { Divider() }
+        }
+      }.padding(.horizontal, 12).background(
+        .quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+    }
+  }
+}

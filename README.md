@@ -2,7 +2,20 @@
 
 A native SwiftUI menu bar app for managing self-hosted GitHub Actions runners on a Mac. It groups Lima workers, dedicated builders, and a native macOS service. Select a runner to see its GitHub labels, group, host, and resources.
 
-## Setup
+## Local development stacks
+
+Open **Dev Stacks → Add stack**, select a trusted JSON file and review the commands before adding it. The app copies the definition into `~/Library/Application Support/TownRunners/Stacks/`. Importing never runs a command. **Stack files** opens the local copies for editing or removal. Stop the stack before changing its commands or deleting its file. Changes are picked up while the tab is open. No GitHub runner profile is required for this tab.
+
+Use [stack.example.json](stack.example.json) as a starting point. A stack has an `id`, a display `name`, and an ordered `services` array. Each service needs a unique `id`, a `name`, and one of the following.
+
+- **Foreground process** — provide a single-line `command` and a working `directory`. Relative directories resolve against the imported file. The command runs in its own tmux session. Use your usual development command or a wrapper that sets up the environment and launches the watcher. Keep secrets in local environment files. Set `ports` to an optional list of local HTTP ports. The app checks that the listening processes belong to the session before enabling localhost links.
+- **Existing Docker container** — set `container` to the exact container name, for example `{"id":"db","name":"Database","container":"sample-db"}`. Use the stack-level `dockerContext` to choose a local Unix socket context (defaults to `default`). Only running state is checked for containers. Put database readiness checks in your app launcher if needed. Use dedicated containers because **Stop all** will stop them.
+
+Install the required helpers with Homebrew (`tmux` for commands and Docker CLI for containers). Use letters, digits, underscores and dashes for IDs. Declare dependencies before their consumers and reference their IDs with `requires`. Starting a service brings up its dependencies. Stopping the stack reverses the order. The app sends Ctrl-C to the matching tmux pane and never deletes containers or volumes. It leaves unrelated sessions untouched. An optional `session` can adopt an existing single-pane session when its starting directory and command match.
+
+Stack controls are manual. Runner presets, smart wake and auto-sleep never change them. The memory estimate sums resident memory of command process trees and excludes Docker. Quitting the app leaves stacks running.
+
+## Runner setup
 
 Use macOS 26 or later on Apple silicon, Swift 6.2 or later, and Homebrew installations of Lima and GitHub CLI. Authenticate with `gh auth login`. The signed-in user needs read access to enterprise runners, organization repositories, Actions runs and jobs.
 
@@ -35,6 +48,6 @@ Select a runner to see its last confirmed Smart Wake, including the triggering r
 
 ## Development
 
-Run `swift test -c release` for simulated operations. Set `TOWN_RUNNERS_LOCAL=1` to include live read-only checks. The build script uses an available Apple Development identity or ad hoc signing. Set `CODE_SIGN_IDENTITY` to choose an identity. The installed bundle and signing material stay outside Git.
+Run `swift test -c release` for simulated operations. Set `TOWN_RUNNERS_LOCAL=1` to include live read-only checks. Set `TOWN_STACKS_LOCAL=1` to inspect local stacks and exercise a disposable HTTP server on a separate tmux socket. The build script uses an available Apple Development identity or ad hoc signing. Set `CODE_SIGN_IDENTITY` to choose an identity. The installed bundle and signing material stay outside Git.
 
 The parser and file watcher in Sources/Limac are from [Limac](https://github.com/ahmetb/limac/tree/f7b88236b58c5ec2cccdcd850454fdb68c0658ce/Sources/Limac). See [Limac-LICENSE](Limac-LICENSE) for the MIT notice.

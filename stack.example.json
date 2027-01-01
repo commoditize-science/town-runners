@@ -1,0 +1,21 @@
+{
+  "id": "demo",
+  "name": "Demo application",
+  "services": [
+    {
+      "id": "api",
+      "name": "API",
+      "directory": "./api",
+      "command": "npm run dev",
+      "ports": [8080]
+    },
+    {
+      "id": "web",
+      "name": "Frontend",
+      "directory": "./web",
+      "command": "npm run dev",
+      "ports": [5173],
+      "requires": ["api"]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import ServiceManagement
 import SwiftUI
 
 @MainActor @Observable final class Store {
+  let stacks = StackStore()
   let fleet = Fleet()
   let monitor = QueueMonitor()
   var states = [String: State]()
