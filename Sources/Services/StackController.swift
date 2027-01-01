@@ -56,14 +56,17 @@ actor StackController {
         }
       }
     }
-    let processes = try run("/bin/ps", ["-axo", "pid=,ppid=,rss="])
+    let processes = try run("/bin/ps", ["-axo", "pid=,ppid=,rss=,pcpu="])
     var children = [Int: [Int]]()
-    var rss = [Int: Int]()
+    var readings = [Int: Usage]()
     for line in processes.split(separator: "\n") {
-      let values = line.split(separator: " ").compactMap { Int($0) }
-      if values.count == 3 {
-        children[values[1], default: []].append(values[0])
-        rss[values[0]] = values[2]
+      let fields = line.split(separator: " ")
+      guard fields.count == 4, let pid = Int(fields[0]), let parent = Int(fields[1]) else {
+        continue
+      }
+      children[parent, default: []].append(pid)
+      if let kb = Double(fields[2]), let cpu = Double(fields[3]) {
+        readings[pid] = Usage(mib: kb / 1024, cpu: cpu)
       }
     }
     var listeners = [Int: Set<Int>]()
@@ -118,7 +121,13 @@ actor StackController {
       while let p = pending.popLast() {
         if tree.insert(p).inserted { pending += children[p] ?? [] }
       }
-      status.memoryMB = tree.reduce(0) { $0 + (rss[$1] ?? 0) } / 1024
+      if tree.allSatisfy({ readings[$0] != nil }) {
+        status.usage = tree.reduce(into: Usage(mib: 0, cpu: 0)) { sum, pid in
+          guard let reading = readings[pid] else { return }
+          sum.mib += reading.mib
+          sum.cpu += reading.cpu
+        }
+      }
       status.listening = Set(ports.filter { !tree.isDisjoint(with: listeners[$0] ?? []) })
     }
     return result

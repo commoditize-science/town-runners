@@ -2,11 +2,12 @@ import SwiftUI
 
 struct Panel: View {
   let store: Store
-  @AppStorage("section") private var section: SectionTab =
-    UserDefaults.standard.bool(forKey: "showStacks") ? .stacks : .runners
+  @AppStorage("dashboardSection") private var section: SectionTab = .home
+  @State private var home = HomeStore()
   var showingStacks: Bool { section == .stacks }
   var local: Bool { section != .runners }
   var refreshing: Bool {
+    if section == .home { return home.refreshing }
     if showingStacks { return store.stacks.checking }
     if local { return store.resources.checking.contains(section) }
     return store.refreshing
@@ -45,7 +46,19 @@ struct Panel: View {
         Spacer()
         Group {
           HStack(spacing: 8) {
+            if root {
+              Button {
+                section = .home
+              } label: {
+                Label("Home", systemImage: section == .home ? "house.fill" : "house")
+                  .foregroundStyle(section == .home ? Color.accentColor : .primary)
+              }.buttonStyle(.borderless).help("Mac overview")
+            }
             Button {
+              if section == .home {
+                Task { await home.refresh() }
+                return
+              }
               if showingStacks {
                 store.stacks.error = ""
                 Task { await store.stacks.reload() }
@@ -83,7 +96,9 @@ struct Panel: View {
       if root {
         SectionPicker(selection: $section).frame(maxWidth: .infinity)
       }
-      if showingStacks {
+      if section == .home {
+        HomeView(model: home, section: $section)
+      } else if showingStacks {
         StacksView(model: store.stacks)
       } else if local {
         ResourcesView(model: store.resources, tab: section, selection: $section).id(section)
@@ -123,7 +138,7 @@ struct Panel: View {
               }
             }
           }
-        }.scrollBounceBehavior(.basedOnSize).frame(height: height)
+        }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(height: height)
       }
       if !local && !store.message.isEmpty {
         Text(store.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(store.message)
@@ -135,7 +150,9 @@ struct Panel: View {
       }
       Divider()
       HStack(spacing: 12) {
-        if section == .network {
+        if section == .home {
+          Label("Live · 3 sec", systemImage: "waveform.path.ecg")
+        } else if section == .network {
           Label("Read only", systemImage: "eye")
         } else if local {
           Label("Manual control", systemImage: "hand.raised").help(
@@ -152,9 +169,11 @@ struct Panel: View {
         }
         Spacer()
         let updated =
-          showingStacks
-          ? store.stacks.updated
-          : local ? (store.resources.updated[section] ?? .distantPast) : store.lastRefresh
+          section == .home
+          ? (home.sample?.time ?? .distantPast)
+          : showingStacks
+            ? store.stacks.updated
+            : local ? (store.resources.updated[section] ?? .distantPast) : store.lastRefresh
         if updated != .distantPast {
           Text(updated, format: .dateTime.hour().minute().second()).monospacedDigit()
             .help("Last refresh")

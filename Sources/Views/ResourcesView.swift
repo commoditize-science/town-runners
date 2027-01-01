@@ -4,11 +4,15 @@ struct ResourcesView: View {
   let model: ResourceStore
   let tab: SectionTab
   @Binding var selection: SectionTab
+  @State private var sampler = UsageSampler()
+  @State private var samples = UsageSampler.Samples()
+  private var showsUsage: Bool { tab == .containers || tab == .vms }
+  @State private var printers: [Resource] = []
   @State private var query = ""
   @State private var confirming: Resource?
   @State private var contentHeight: CGFloat = 180
   var body: some View {
-    let items = model.items[tab] ?? []
+    let items = (model.items[tab] ?? []) + printers
     let visible = items.filter {
       query.isEmpty
         || [$0.name, $0.group, $0.detail].joined(separator: " ").localizedCaseInsensitiveContains(
@@ -18,7 +22,8 @@ struct ResourcesView: View {
     let groupNames = groups.keys.sorted { left, right in
       if tab == .network {
         let order = [
-          "Interfaces", "VPN", "Tailscale", "Active peers", "NAS", "Online peers", "Offline peers",
+          "Interfaces", "3D printers", "Bluetooth", "USB", "VPN", "Tailscale", "Active peers",
+          "NAS", "Online peers", "Offline peers",
           "Saved peers",
         ]
         let a = order.firstIndex(where: { left.hasPrefix($0) }) ?? order.count
@@ -62,10 +67,17 @@ struct ResourcesView: View {
               let members = groups[name] ?? []
               HStack {
                 Text(name).font(.headline).lineLimit(1)
-                Spacer()
                 if tab == .network {
-                  Text("\(members.count)").font(.caption).foregroundStyle(.secondary)
-                } else {
+                  Text("\(members.count)").font(.caption.monospacedDigit()).foregroundStyle(
+                    .secondary)
+                }
+                Spacer()
+                if showsUsage {
+                  let running = members.filter(\.running)
+                  Text(Usage.total(running.map { samples[$0.id] }))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                }
+                if tab != .network {
                   Text(
                     "\(members.filter(\.running).count) of \(members.count) "
                       + (tab == .models ? "loaded" : "on")
@@ -91,7 +103,7 @@ struct ResourcesView: View {
             } action: {
               contentHeight = ceil($0)
             }
-        }.scrollBounceBehavior(.basedOnSize).frame(
+        }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(
           height: min(
             contentHeight, max(170, min(470, (NSScreen.main?.visibleFrame.height ?? 800) - 340))))
       }
@@ -99,10 +111,24 @@ struct ResourcesView: View {
         Text(error).font(.callout).foregroundStyle(.orange).lineLimit(3).help(error)
       }
     }
+    .task {
+      guard tab == .network, let listener = PrinterAnnouncements() else { return }
+      while !Task.isCancelled {
+        let seen = listener.read()
+        if !seen.isEmpty || !printers.isEmpty { printers = seen }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+      }
+    }
+    .task(id: model.updated[tab]) {
+      guard showsUsage else { return }
+      let targets = Set(items.filter(\.running).map(\.id))
+      let result = await sampler.read(targets)
+      if !Task.isCancelled { samples = result }
+    }
     .task(id: tab) {
       while !Task.isCancelled {
         await model.reload(tab)
-        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+        do { try await Task.sleep(for: .seconds(showsUsage ? 5 : 10)) } catch { return }
       }
     }
   }
@@ -112,10 +138,20 @@ struct ResourcesView: View {
       ? "network" : tab == .models ? "cpu" : tab == .containers ? "shippingbox" : "desktopcomputer"
   }
 
+  private func symbol(_ item: Resource) -> String {
+    guard tab == .network else { return icon }
+    switch item.group {
+    case "3D printers": return "printer"
+    case "Bluetooth": return "antenna.radiowaves.left.and.right"
+    case "USB": return "cable.connector"
+    default: return item.group.hasPrefix("NAS · ") ? "externaldrive.connected.to.line.below" : icon
+    }
+  }
+
   private func row(_ item: Resource) -> some View {
     HStack(spacing: 10) {
       Image(
-        systemName: item.group.hasPrefix("NAS · ") ? "externaldrive.connected.to.line.below" : icon
+        systemName: symbol(item)
       ).foregroundStyle(.secondary).frame(width: 18)
       VStack(alignment: .leading, spacing: 3) {
         Text(item.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(item.name)
@@ -124,6 +160,9 @@ struct ResourcesView: View {
         ).help(item.detail)
       }
       Spacer(minLength: 2)
+      if showsUsage && item.running && confirming?.id != item.id {
+        UsageView(usage: samples[item.id])
+      }
       if model.pending == item.id {
         ProgressView().controlSize(.small)
       } else if let owner = item.owner {

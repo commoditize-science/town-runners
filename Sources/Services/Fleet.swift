@@ -12,6 +12,7 @@ struct State: Sendable {
   var gib = 0
   var cpus = 0
   var resident: Double?
+  var cpu: Double?
   var remote: Remote?
   var safeToStop: Bool { running == true && remote?.status == "online" && remote?.busy == false }
   var detail: String {
@@ -69,13 +70,16 @@ actor Fleet {
         ".runners",
       ])
     let remote = try? JSONDecoder().decode([Remote].self, from: Data((raw ?? "").utf8))
-    let usage = try? residentMemory()
+    let usage = try? UsageSampler.machineStats(run: run, includeMultipass: false)
     var result = [String: State]()
     for r in Runner.fleet {
       var state = State(remote: remote?.first { $0.name == r.id })
       if let vm = r.vm {
         if let instance = local.first(where: { $0.name == vm }) {
-          state.resident = usage?[vm]
+          if let reading = usage?[.lima(vm)] {
+            state.resident = reading.mib / 1024
+            state.cpu = reading.cpu
+          }
           state.cpus = instance.cpus ?? 0
           state.gib = Int((instance.memory ?? 0) >> 30)
           state.running = instance.isRunning ? true : instance.status == "Stopped" ? false : nil

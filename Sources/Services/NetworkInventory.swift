@@ -20,6 +20,10 @@ enum NetworkInventory {
         rows.append(row("Tailscale", "Backend", "Peer status unavailable", "Unknown", false))
       }
     }
+    if let raw = try? run("/usr/sbin/ioreg", ["-p", "IOUSB", "-a"]) { rows += usb(raw) }
+    if let raw = try? run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"]) {
+      rows += bluetooth(raw)
+    }
     return rows
   }
 

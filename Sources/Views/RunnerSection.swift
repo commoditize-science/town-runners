@@ -42,6 +42,10 @@ struct RunnerSection: View {
                 }
               }.font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(
                 width: 97, alignment: .leading)
+              if let cpu = state.cpu {
+                Text(String(format: "%.1f%%", cpu)).font(.caption.monospacedDigit())
+                  .foregroundStyle(.secondary).help("CPU usage · 100% per core")
+              }
               Status(state: state, pending: store.pending == runner.id).frame(
                 width: 82, alignment: .leading)
               Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)

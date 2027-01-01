@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Keep the native segments within the panel inset even after a selection change.
 struct SectionPicker: NSViewRepresentable {
+  private static let tabs = SectionTab.allCases.filter { $0 != .home }
   @Binding var selection: SectionTab
 
   func makeCoordinator() -> Coordinator { Coordinator($selection) }
@@ -15,7 +16,7 @@ struct SectionPicker: NSViewRepresentable {
 
   static func makeControl() -> NSSegmentedControl {
     let control = NSSegmentedControl(
-      labels: SectionTab.allCases.map(\.rawValue), trackingMode: .selectOne,
+      labels: SectionPicker.tabs.map(\.rawValue), trackingMode: .selectOne,
       target: nil, action: nil)
     control.segmentDistribution = .fillProportionally
     control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -32,7 +33,7 @@ struct SectionPicker: NSViewRepresentable {
 
   func updateNSView(_ control: NSSegmentedControl, context: Context) {
     context.coordinator.selection = $selection
-    control.selectedSegment = SectionTab.allCases.firstIndex(of: selection) ?? 0
+    control.selectedSegment = SectionPicker.tabs.firstIndex(of: selection) ?? -1
   }
 
   @MainActor final class Coordinator: NSObject {
@@ -41,8 +42,8 @@ struct SectionPicker: NSViewRepresentable {
 
     @objc func selectSection(_ sender: NSSegmentedControl) {
       let index = sender.selectedSegment
-      guard SectionTab.allCases.indices.contains(index) else { return }
-      selection.wrappedValue = SectionTab.allCases[index]
+      guard SectionPicker.tabs.indices.contains(index) else { return }
+      selection.wrappedValue = SectionPicker.tabs[index]
     }
   }
 }

@@ -97,7 +97,11 @@ struct ServiceStatus: Sendable {
   var target: String?
   var blocked: String?
   var listening = Set<Int>()
-  var memoryMB = 0
+  var usage: Usage?
+  func sampleKey(_ stack: Stack) -> Resource.Target? {
+    guard let target, !target.hasPrefix("%") else { return nil }
+    return .container(stack.dockerContext ?? "default", target)
+  }
   var running: Bool { target != nil }
   func ready(_ service: Stack.Service) -> Bool {
     running && Set(service.ports ?? []).isSubset(of: listening)

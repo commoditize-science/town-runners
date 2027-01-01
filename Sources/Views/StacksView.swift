@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 struct StacksView: View {
   @Bindable var model: StackStore
+  @State private var sampler = UsageSampler()
+  @State private var samples = UsageSampler.Samples()
   @State private var importing = false
   @State private var contentHeight: CGFloat = 270
   var body: some View {
@@ -15,7 +17,7 @@ struct StacksView: View {
           ScrollView {
             VStack(alignment: .leading, spacing: 10) {
               ForEach(candidate.services) { service in
-                Text(service.name).fontWeight(.medium)
+                Text(service.name).fontWeight(.medium).lineLimit(1)
                 if let dir = service.directory { Text(dir).foregroundStyle(.secondary) }
                 Text(
                   service.command
@@ -49,7 +51,8 @@ struct StacksView: View {
               Button("Stop all", systemImage: "stop.fill") { model.changeAll(on: false) }
                 .disabled(!states.contains { $0.running })
             }
-            .disabled(model.changing != nil || states.count != model.stacks.flatMap(\.services).count)
+            .disabled(
+              model.changing != nil || states.count != model.stacks.flatMap(\.services).count)
             Divider()
           }
           ScrollView {
@@ -59,7 +62,7 @@ struct StacksView: View {
               } action: {
                 contentHeight = ceil($0)
               }
-          }.scrollBounceBehavior(.basedOnSize)
+          }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
             .frame(
               height: min(
                 contentHeight, max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 300)))
@@ -91,6 +94,16 @@ struct StacksView: View {
     .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
       if case .success(let file) = result { model.preview(file) }
     }
+    .task(id: model.updated) {
+      var targets = Set<Resource.Target>()
+      for stack in model.stacks {
+        for status in (model.inventory[stack.id] ?? [:]).values {
+          if let key = status.sampleKey(stack) { targets.insert(key) }
+        }
+      }
+      let result = await sampler.read(targets)
+      if !Task.isCancelled { samples = result }
+    }
     .task {
       while !Task.isCancelled {
         await model.reload()
@@ -102,7 +115,8 @@ struct StacksView: View {
   var cards: some View {
     VStack(spacing: 18) {
       ForEach(model.stacks) { stack in
-        StackCard(model: model, stack: stack, states: model.inventory[stack.id] ?? [:])
+        StackCard(
+          model: model, stack: stack, states: model.inventory[stack.id] ?? [:], samples: samples)
       }
     }
   }
@@ -112,19 +126,28 @@ private struct StackCard: View {
   let model: StackStore
   let stack: Stack
   let states: StackController.Inventory
+  let samples: UsageSampler.Samples
+
+  private func usage(_ status: ServiceStatus) -> Usage? {
+    if let key = status.sampleKey(stack) { return samples[key] }
+    return status.usage
+  }
   var body: some View {
     let count = states.values.filter(\.running).count
-    let mb = states.values.reduce(0) { $0 + $1.memoryMB }
+    let readings = states.values.filter(\.running).map { usage($0) }
     VStack(spacing: 10) {
       HStack {
         VStack(alignment: .leading, spacing: 3) {
-          Text(stack.name).font(.headline)
-          Text(
-            "\(count) of \(stack.services.count) on"
-              + (mb > 0 ? String(format: "  ·  %.1f GiB", Double(mb) / 1024) : "")
-          )
-          .font(.caption).foregroundStyle(.secondary).help(
-            "Combined resident memory of local processes, excluding Docker")
+          HStack(spacing: 6) {
+            Text(stack.name).font(.headline).lineLimit(1)
+            Text("\(count) of \(stack.services.count) on").font(.caption).foregroundStyle(
+              .secondary
+            ).fixedSize()
+          }
+          Text(states.isEmpty ? "RAM —  ·  CPU —" : Usage.total(readings))
+            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            .help(
+              "Local process trees and containers combined. Partial means a reading is missing.")
         }
         Spacer()
         Button {
@@ -151,7 +174,7 @@ private struct StackCard: View {
               width: 18
             ).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
-              Text(service.name).fontWeight(.medium)
+              Text(service.name).fontWeight(.medium).lineLimit(1)
               if let note = service.note ?? service.container ?? service.session {
                 Text(note).foregroundStyle(.secondary).font(.caption).lineLimit(1)
               }
@@ -168,6 +191,7 @@ private struct StackCard: View {
               .font(.callout.monospacedDigit()).disabled(!state.listening.contains(port))
               .help(Text(verbatim: "Open localhost:\(port) in the background"))
             }
+            if state.running { UsageView(usage: usage(state)) }
             HStack(spacing: 5) {
               Circle().fill(
                 state.blocked != nil
@@ -181,7 +205,7 @@ private struct StackCard: View {
                   : state.blocked != nil
                     ? "Check" : state.ready(service) ? "On" : state.running ? "Waiting" : "Off"
               ).font(.callout)
-            }.frame(width: 62, alignment: .leading)
+            }.frame(width: 55, alignment: .leading)
             Toggle(
               service.name,
               isOn: Binding(

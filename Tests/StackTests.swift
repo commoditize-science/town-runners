@@ -59,7 +59,7 @@ private func manifest(_ services: String) throws -> Stack {
     for service in stack.services {
       let status = try #require(states[service.id])
       print(
-        service.id, status.running, status.listening.sorted(), status.memoryMB,
+        service.id, status.running, status.listening.sorted(), status.usage?.ramText ?? "—",
         status.blocked ?? "OK")
       #expect(status.blocked == nil)
     }

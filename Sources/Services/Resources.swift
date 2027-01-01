@@ -1,6 +1,7 @@
 import Foundation
 
 enum SectionTab: String, CaseIterable, Sendable {
+  case home = "Home"
   case runners = "Runners"
   case stacks = "Stacks"
   case models = "Models"
@@ -9,6 +10,7 @@ enum SectionTab: String, CaseIterable, Sendable {
   case network = "Network"
   var subtitle: String {
     switch self {
+    case .home: "Mac overview"
     case .runners: Profile.current.organization
     case .stacks: "Local services"
     case .models: "Local models"

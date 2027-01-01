@@ -1,15 +1,23 @@
 # Town Runners
 
-Town Runners is a native macOS menu bar app for self-hosted GitHub Actions runners and local development. The six tabs share one menu. Only **Runners** uses GitHub and runner automation.
+Town Runners is a native macOS menu bar app for self-hosted GitHub Actions runners and local development. Home and six tabs share one menu. Only **Runners** uses GitHub and runner automation.
+
+## Home
+
+Select **Home** in the header for chip, core count, physical RAM and macOS version. The overview refreshes every three seconds while visible. CPU is the share of total processor capacity. Memory estimates anonymous, wired and compressed memory minus purgeable pages. Thermal state and memory pressure come from macOS. Thermal state reflects the whole Mac and does not identify a specific heat source.
+
+Each card names the four largest consumers. **Details** shows user, system and idle CPU or app, wired and compressed memory. Select an app or service to inspect its process IDs and open the corresponding controls for recognized stacks, VMs, containers, models and runners.
+
+Sort **Apps & services** by CPU or RAM. Rows group app helpers and matched development processes. CPU percentages in rows are per core. RAM uses the macOS physical footprint where available. **≈** marks totals containing a resident memory estimate. Shared memory, compression and sampling intervals mean the process list will not sum to the system cards.
 
 ## Local resources
 
 - **Models** lists installed local Ollama models at `127.0.0.1:11434`. A switch loads a model using Ollama’s default idle timeout or unloads it without deleting the files. Sizes show disk usage when off and Ollama’s reported memory when loaded.
 - **Containers** lists existing Docker containers in the selected local Unix socket context. Groups come from a matching stack, the optional `townrunners.stack` label, or the Compose project label, in that order. Unlabelled containers appear under **Standalone**. Stack-owned containers link to **Stacks** for dependency checks. Other switches start or stop the individual container by ID.
 - **VMs** lists local Lima and Multipass machines. Stopping a VM requires confirmation. Runner machines link to **Runners** for GitHub job checks. Protected Lima instances are read-only.
-- **Network** shows interface addresses, macOS VPN status, Tailscale status and peers, and mounted SMB, AFP, NFS and WebDAV shares by server. When the Tailscale backend is stopped, cached peers appear as saved. A mounted share may be unreachable. The view reads local status without probing devices or changing network settings.
+- **Network** shows interface addresses, macOS VPN status, Tailscale status and peers, and mounted SMB, AFP, NFS and WebDAV shares by server. When the Tailscale backend is stopped, cached peers appear as saved. A mounted share may be unreachable. The view also lists attached USB devices and connected Bluetooth peripherals with battery levels when available. While Network is open, the app listens for Bambu Lab announcements on UDP port 2021. A printer marked **Seen on LAN** announced itself within the last minute. This does not verify printer identity or job status. No printer commands are sent.
 
-These views refresh every ten seconds while visible. Search filters long lists by name, group or detail. Use the refresh button for an immediate update. Local inventories stay on your Mac.
+Stacks, Containers and VMs refresh about every five seconds while visible. Models and Network refresh every ten seconds. Search filters long lists by name, group or detail. Use the refresh button for an immediate update. Local inventories stay on your Mac.
 
 ## Stacks
 
@@ -24,7 +32,7 @@ Install the required helpers with Homebrew (`tmux` for commands and Docker CLI f
 
 Use **Start stack** or **Stop stack** on a card to manage its services together. With multiple stacks, **Start all** and **Stop all** appear above the list. If one stack fails, the others still run their requested action.
 
-Stack controls are manual. Runner presets, smart wake and auto-sleep never change them. The memory estimate sums resident memory of command process trees and excludes Docker. Quitting the app leaves stacks running.
+Stack controls are manual. Runner presets, smart wake and auto-sleep never change them. Stack totals combine local command process trees with their Docker containers. The Containers tab totals only the containers in each visible group. RAM uses host resident memory for processes and VMs, and Docker’s reported usage for containers. CPU percentages are per core and can exceed 100%. A dash means a sample is unavailable. **Partial** means at least one running service is missing from the total. Shared memory may be counted more than once. Quitting the app leaves stacks running.
 
 ## Runner setup
 
