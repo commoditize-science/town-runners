@@ -122,3 +122,16 @@ private func manifest(_ services: String) throws -> Stack {
     stack.services.first?.directory == file.deletingLastPathComponent().appending(path: "api").path)
   #expect(stack.selection("web", on: true).map(\.id) == ["api", "web"])
 }
+
+@MainActor @Test func portLinksKeepMenuFocus() {
+  let store = StackStore()
+  var destinations = [String]()
+  for port in [3001, 3002, 0, 65536] {
+    store.openPort(port) { url, configuration, finish in
+      #expect(!configuration.activates)
+      destinations.append(url.absoluteString)
+      finish(nil)
+    }
+  }
+  #expect(destinations == ["http://localhost:3001", "http://localhost:3002"])
+}

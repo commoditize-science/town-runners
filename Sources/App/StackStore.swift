@@ -53,6 +53,23 @@ import UniformTypeIdentifiers
     }
   }
 
+  func openPort(
+    _ port: Int,
+    open: (URL, NSWorkspace.OpenConfiguration, @escaping @Sendable (Error?) -> Void) -> Void = {
+      url, configuration, finish in
+      NSWorkspace.shared.open(url, configuration: configuration) { _, error in finish(error) }
+    }
+  ) {
+    guard (1...65535).contains(port), let url = URL(string: "http://localhost:\(port)") else { return }
+    // Activating the browser dismisses the transient MenuBarExtra window.
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    open(url, configuration) { [weak self] failure in
+      guard let failure else { return }
+      Task { @MainActor in self?.error = failure.localizedDescription }
+    }
+  }
+
   func preview(_ url: URL) {
     do {
       let stack = try Stack.load(url)

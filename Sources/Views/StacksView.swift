@@ -143,11 +143,15 @@ private struct StackCard: View {
             }
             Spacer(minLength: 2)
             ForEach(service.ports ?? [], id: \.self) { port in
-              Link(destination: URL(string: "http://localhost:\(port)")!) {
+              Button {
+                model.openPort(port)
+              } label: {
                 Text(verbatim: ":\(port)")
               }
+              .buttonStyle(.link)
+              .accessibilityLabel(Text(verbatim: "Open localhost:\(port) in the background"))
               .font(.callout.monospacedDigit()).disabled(!state.listening.contains(port))
-              .help(Text(verbatim: "Open localhost:\(port)"))
+              .help(Text(verbatim: "Open localhost:\(port) in the background"))
             }
             HStack(spacing: 5) {
               Circle().fill(
