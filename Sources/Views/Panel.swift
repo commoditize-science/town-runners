@@ -81,9 +81,7 @@ struct Panel: View {
         }
       }
       if root {
-        Picker("View", selection: $section) {
-          ForEach(SectionTab.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
-        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity)
+        SectionPicker(selection: $section).frame(maxWidth: .infinity)
       }
       if showingStacks {
         StacksView(model: store.stacks)
