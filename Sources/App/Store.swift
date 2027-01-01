@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor @Observable final class Store {
   let stacks = StackStore()
+  let resources = ResourceStore()
   let fleet = Fleet()
   let monitor = QueueMonitor()
   var states = [String: State]()

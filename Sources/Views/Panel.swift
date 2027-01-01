@@ -2,8 +2,15 @@ import SwiftUI
 
 struct Panel: View {
   let store: Store
-  @AppStorage("showStacks") private var stacksSelected = false
-  var showingStacks: Bool { root && stacksSelected }
+  @AppStorage("section") private var section: SectionTab =
+    UserDefaults.standard.bool(forKey: "showStacks") ? .stacks : .runners
+  var showingStacks: Bool { section == .stacks }
+  var local: Bool { section != .runners }
+  var refreshing: Bool {
+    if showingStacks { return store.stacks.checking }
+    if local { return store.resources.checking.contains(section) }
+    return store.refreshing
+  }
   @State private var settings = false
   @State private var selected: Runner?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,7 +36,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(selected?.title ?? (settings ? "Automation" : "Town Runners"))
             .font(.system(size: 19, weight: .semibold, design: .rounded))
-          Text(showingStacks ? "Local services" : selected?.id ?? Profile.current.organization)
+          Text(selected?.id ?? section.subtitle)
             .font(.callout).foregroundStyle(
               .secondary
             )
@@ -44,19 +51,26 @@ struct Panel: View {
                 Task { await store.stacks.reload() }
                 return
               }
+              if local {
+                let tab = section
+                store.resources.actionError[tab] = nil
+                Task { await store.resources.reload(tab) }
+                return
+              }
               store.message = ""
               Task { await store.refresh() }
             } label: {
               Image(systemName: "arrow.clockwise").frame(width: 30, height: 30)
                 .symbolEffect(
                   .rotate,
-                  isActive: (showingStacks ? store.stacks.checking : store.refreshing)
-                    && !reduceMotion)
+                  isActive: refreshing && !reduceMotion)
             }.help("Refresh").disabled(
-              showingStacks
-                ? (store.stacks.checking || store.stacks.changing != nil)
-                : (store.pending != nil || store.refreshing))
-            if !settings && !showingStacks {
+              refreshing
+                || (showingStacks
+                  ? store.stacks.changing != nil
+                  : local ? store.resources.pending != nil : store.pending != nil)
+            )
+            if !settings && !local {
               Button {
                 navigate(automation: true)
               } label: {
@@ -67,13 +81,14 @@ struct Panel: View {
         }
       }
       if root {
-        Picker("View", selection: $stacksSelected) {
-          Text("Runners").tag(false)
-          Text("Stacks").tag(true)
-        }.labelsHidden().pickerStyle(.segmented)
+        Picker("View", selection: $section) {
+          ForEach(SectionTab.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
+        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity)
       }
       if showingStacks {
         StacksView(model: store.stacks)
+      } else if local {
+        ResourcesView(model: store.resources, tab: section, selection: $section).id(section)
       } else if Runner.fleet.isEmpty {
         ContentUnavailableView {
           Label("Set up your runners", systemImage: "server.rack")
@@ -112,9 +127,9 @@ struct Panel: View {
           }
         }.scrollBounceBehavior(.basedOnSize).frame(height: height)
       }
-      if !showingStacks && !store.message.isEmpty {
+      if !local && !store.message.isEmpty {
         Text(store.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(store.message)
-      } else if !showingStacks
+      } else if !local
         && store.states.values.contains(where: { $0.running == true && $0.remote == nil })
       {
         Text("GitHub unavailable. Unverified runners stay on.").font(.caption).foregroundStyle(
@@ -122,9 +137,11 @@ struct Panel: View {
       }
       Divider()
       HStack(spacing: 12) {
-        if showingStacks {
+        if section == .network {
+          Label("Read only", systemImage: "eye")
+        } else if local {
           Label("Manual control", systemImage: "hand.raised").help(
-            "CI presets and automation never control stacks.")
+            "Runner automation does not manage local services.")
         } else {
           Button {
             navigate(automation: !settings)
@@ -136,7 +153,10 @@ struct Panel: View {
           }.buttonStyle(.plain).help(store.queueStatus)
         }
         Spacer()
-        let updated = showingStacks ? store.stacks.updated : store.lastRefresh
+        let updated =
+          showingStacks
+          ? store.stacks.updated
+          : local ? (store.resources.updated[section] ?? .distantPast) : store.lastRefresh
         if updated != .distantPast {
           Text(updated, format: .dateTime.hour().minute().second()).monospacedDigit()
             .help("Last refresh")
@@ -147,12 +167,12 @@ struct Panel: View {
           Image(systemName: "power").frame(width: 22, height: 18)
         }
         .buttonStyle(.plain).keyboardShortcut("q").disabled(
-          store.pending != nil || store.stacks.changing != nil
+          store.pending != nil || store.stacks.changing != nil || store.resources.pending != nil
         )
         .help("Quit Town Runners and pause automation")
       }.font(.callout).foregroundStyle(.secondary)
     }
-    .padding(18).frame(width: 448)
+    .padding(18).frame(width: 512)
     .background(Color(nsColor: .windowBackgroundColor).opacity(0.94))
     .task {
       let watcher = LimaDirWatcher {

@@ -1,6 +1,15 @@
 # Town Runners
 
-A native SwiftUI menu bar app for managing self-hosted GitHub Actions runners on a Mac. It groups Lima workers, dedicated builders, and a native macOS service. Select a runner to see its GitHub labels, group, host, and resources.
+Town Runners is a native macOS menu bar app for self-hosted GitHub Actions runners and local development. The six tabs share one menu. Only **Runners** uses GitHub and runner automation.
+
+## Local resources
+
+- **Models** lists installed local Ollama models at `127.0.0.1:11434`. A switch loads a model using Ollama’s default idle timeout or unloads it without deleting the files. Sizes show disk usage when off and Ollama’s reported memory when loaded.
+- **Containers** lists existing Docker containers in the selected local Unix socket context. Groups come from a matching stack, the optional `townrunners.stack` label, or the Compose project label, in that order. Unlabelled containers appear under **Standalone**. Stack-owned containers link to **Stacks** for dependency checks. Other switches start or stop the individual container by ID.
+- **VMs** lists local Lima and Multipass machines. Stopping a VM requires confirmation. Runner machines link to **Runners** for GitHub job checks. Protected Lima instances are read-only.
+- **Network** shows interface addresses, macOS VPN status, Tailscale status and peers, and mounted SMB, AFP, NFS and WebDAV shares by server. When the Tailscale backend is stopped, cached peers appear as saved. A mounted share may be unreachable. The view reads local status without probing devices or changing network settings.
+
+These views refresh every ten seconds while visible. Search filters long lists by name, group or detail. Use the refresh button for an immediate update. Local inventories stay on your Mac.
 
 ## Stacks
 

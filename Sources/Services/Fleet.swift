@@ -51,7 +51,7 @@ actor Fleet {
     try process.run()
     let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
     DispatchQueue.global().asyncAfter(
-      deadline: .now() + (args.first == "stop" ? 150 : 20), execute: timeout)
+      deadline: .now() + (["start", "stop"].contains(args.first ?? "") ? 150 : 20), execute: timeout)
     defer { timeout.cancel() }
     let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     process.waitUntilExit()
